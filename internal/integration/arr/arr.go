@@ -65,7 +65,7 @@ func (a *Arr) Check(ctx context.Context) []integration.Result {
 	if err := a.get(ctx, "/health", &items); err != nil {
 		return []integration.Result{{
 			Check: "reachable", Status: integration.StatusCritical,
-			Summary: fmt.Sprintf("%s is not responding", a.opts.Name), Detail: err.Error(), CheckedAt: now,
+			Summary: fmt.Sprintf("%s is not responding", a.opts.Name), Detail: err.Error(), CheckedAt: now, Incomplete: true,
 		}}
 	}
 

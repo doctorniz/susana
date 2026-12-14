@@ -34,7 +34,7 @@ integrations ──► monitor ──► notifiers (Discord, Telegram, ntfy)
 1. **Read-only.** v1 integrations only observe. Actions (restarts and so on) will come later, behind an explicit approval step and an audit log.
 2. **Useful without an LLM.** Every alert works with no model configured.
 3. **Untrusted text stays data.** Logs, media titles and app messages can be written by anyone; they are wrapped as data in prompts and can never trigger actions.
-4. **Alert on change.** A check notifies when its status changes, not on every run.
+4. **Alert on change.** A check notifies when its status changes, not on every run. A problem check that stops being reported counts as recovered.
 
 ## Adding an integration
 
@@ -42,7 +42,8 @@ integrations ──► monitor ──► notifiers (Discord, Telegram, ntfy)
 2. Implement `integration.Integration` (`Name`, `Kind`, `Check`).
 3. Call `integration.Register("<kind>", New)` in an `init` func.
 4. Import the package in `cmd/susana/main.go`.
-5. Add tests using `httptest` with a recorded response from the real app.
+5. When a failure stops later checks from running, mark that result with `Partial()`. Otherwise the monitor reports the missing checks as recovered.
+6. Add tests using `httptest` with a recorded response from the real app.
 
 ## Roadmap
 

@@ -69,7 +69,7 @@ func (d *Docker) Check(ctx context.Context) []integration.Result {
 	var cs []container
 	if err := d.get(ctx, "/containers/json?all=true", &cs); err != nil {
 		return []integration.Result{{Check: "reachable", Status: integration.StatusCritical,
-			Summary: "cannot reach the Docker API", Detail: err.Error(), CheckedAt: now}}
+			Summary: "cannot reach the Docker API", Detail: err.Error(), CheckedAt: now, Incomplete: true}}
 	}
 	out := []integration.Result{{Check: "reachable", Status: integration.StatusOK,
 		Summary: fmt.Sprintf("Docker API is responding (%d containers)", len(cs)), CheckedAt: now}}

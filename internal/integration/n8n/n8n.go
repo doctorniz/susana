@@ -115,7 +115,7 @@ func (n *N8N) Check(ctx context.Context) []integration.Result {
 		if apiclient.IsStatus(err, http.StatusServiceUnavailable) {
 			summary = fmt.Sprintf("%s is up but not ready (database or migrations)", n.opts.Name)
 		}
-		return []integration.Result{res("reachable", integration.StatusCritical, summary, err.Error())}
+		return []integration.Result{res("reachable", integration.StatusCritical, summary, err.Error()).Partial()}
 	}
 	out := []integration.Result{res("reachable", integration.StatusOK, fmt.Sprintf("%s is ready", n.opts.Name), "")}
 	if n.opts.APIKey == "" {
@@ -126,7 +126,7 @@ func (n *N8N) Check(ctx context.Context) []integration.Result {
 		Data []workflow `json:"data"`
 	}
 	if err := n.api.Get(ctx, "/api/v1/workflows?limit=250", &wfs); err != nil {
-		return append(out, res("api", integration.StatusCritical, "n8n API call failed", err.Error()))
+		return append(out, res("api", integration.StatusCritical, "n8n API call failed", err.Error()).Partial())
 	}
 	names := map[id]string{}
 	active := 0
@@ -142,7 +142,7 @@ func (n *N8N) Check(ctx context.Context) []integration.Result {
 		Data []execution `json:"data"`
 	}
 	if err := n.api.Get(ctx, "/api/v1/executions?status=error&limit=250", &exs); err != nil {
-		return append(out, res("executions", integration.StatusUnknown, "could not read executions", err.Error()))
+		return append(out, res("executions", integration.StatusUnknown, "could not read executions", err.Error()).Partial())
 	}
 	return append(out, n.failedResult(exs.Data, names, now, res))
 }

@@ -45,15 +45,15 @@ type Monitor struct {
 
 	mu     sync.RWMutex
 	state  map[string]AppState
-	last   map[string]integration.Status // key: app/check
-	events []Event                       // oldest first, capped at maxEvents
+	last   map[string]map[string]integration.Result // app, then check
+	events []Event                                  // oldest first, capped at maxEvents
 	primed bool
 }
 
 func New(apps []integration.Integration, notifiers []notify.Notifier, p llm.Provider, interval time.Duration, log *slog.Logger) *Monitor {
 	return &Monitor{
 		apps: apps, notifiers: notifiers, llm: p, interval: interval, log: log,
-		state: map[string]AppState{}, last: map[string]integration.Status{},
+		state: map[string]AppState{}, last: map[string]map[string]integration.Result{},
 	}
 }
 
@@ -97,31 +97,37 @@ func (m *Monitor) RunOnce(ctx context.Context) {
 	m.mu.Lock()
 	for _, s := range states {
 		m.state[s.Name] = s
+		last := m.last[s.Name]
+		if last == nil {
+			last = map[string]integration.Result{}
+			m.last[s.Name] = last
+		}
+		current := map[string]bool{}
+		complete := true
 		for _, r := range s.Results {
-			key := s.Name + "/" + r.Check
-			prev, seen := m.last[key]
-			m.last[key] = r.Status
+			current[r.Check] = true
+			complete = complete && !r.Incomplete
+			before, seen := last[r.Check]
+			prev := before.Status
+			last[r.Check] = r
 			if prev == r.Status {
 				continue
 			}
 			if seen || r.Status != integration.StatusOK {
-				m.events = append(m.events, Event{Time: r.CheckedAt, App: s.Name, Check: r.Check, From: prev, To: r.Status, Summary: r.Summary})
-				if len(m.events) > maxEvents {
-					m.events = m.events[len(m.events)-maxEvents:]
-				}
+				m.record(Event{Time: r.CheckedAt, App: s.Name, Check: r.Check, From: prev, To: r.Status, Summary: r.Summary})
 			}
 			// On the first run only report problems, not "everything is fine".
 			if (!seen || !m.primed) && r.Status == integration.StatusOK {
 				continue
 			}
-			title := r.Summary
-			if !strings.HasPrefix(title, s.Name) {
-				title = s.Name + ": " + title
-			}
+			title := alertTitle(s.Name, r.Summary)
 			if r.Status == integration.StatusOK {
 				title = "Recovered: " + title
 			}
 			changes = append(changes, notify.Message{Title: title, Body: r.Detail, Status: r.Status})
+		}
+		if complete {
+			changes = append(changes, m.clear(s.Name, current)...)
 		}
 	}
 	m.primed = true
@@ -137,6 +143,50 @@ func (m *Monitor) RunOnce(ctx context.Context) {
 		}
 		m.send(ctx, c)
 	}
+}
+
+// clear forgets the checks of app that a complete run no longer reports, such
+// as a warning that left an app's health page, and returns their recovery
+// notices. Callers hold m.mu.
+func (m *Monitor) clear(app string, current map[string]bool) []notify.Message {
+	var gone []string
+	for check := range m.last[app] {
+		if !current[check] {
+			gone = append(gone, check)
+		}
+	}
+	sort.Strings(gone)
+
+	var out []notify.Message
+	for _, check := range gone {
+		r := m.last[app][check]
+		delete(m.last[app], check)
+		if r.Status == integration.StatusOK {
+			continue
+		}
+		m.record(Event{Time: time.Now(), App: app, Check: check, From: r.Status, To: integration.StatusOK, Summary: "cleared: " + r.Summary})
+		// An "unknown" was never alerted, so it needs no recovery notice.
+		if r.Status.Severity() < integration.StatusWarning.Severity() {
+			continue
+		}
+		out = append(out, notify.Message{Title: "Recovered: " + alertTitle(app, r.Summary), Body: "No longer reported.", Status: integration.StatusOK})
+	}
+	return out
+}
+
+// record appends an event, dropping the oldest past maxEvents. Callers hold m.mu.
+func (m *Monitor) record(e Event) {
+	m.events = append(m.events, e)
+	if len(m.events) > maxEvents {
+		m.events = m.events[len(m.events)-maxEvents:]
+	}
+}
+
+func alertTitle(app, summary string) string {
+	if strings.HasPrefix(summary, app) {
+		return summary
+	}
+	return app + ": " + summary
 }
 
 func (m *Monitor) explain(ctx context.Context, c notify.Message) (string, error) {
