@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"slices"
 	"testing"
 
 	"github.com/doctorniz/susana/internal/integration"
@@ -53,5 +54,59 @@ func TestNotifiesOnChangeOnly(t *testing.T) {
 	}
 	if n.got[0].Status != integration.StatusCritical || n.got[1].Status != integration.StatusOK {
 		t.Errorf("unexpected messages: %+v", n.got)
+	}
+}
+
+type listApp struct{ results []integration.Result }
+
+func (l *listApp) Name() string                               { return "app" }
+func (l *listApp) Kind() string                               { return "fake" }
+func (l *listApp) Check(context.Context) []integration.Result { return l.results }
+
+func TestClearedCheckRecovers(t *testing.T) {
+	up := integration.Result{Check: "reachable", Status: integration.StatusOK, Summary: "app is responding"}
+	down := integration.Result{Check: "reachable", Status: integration.StatusCritical, Summary: "app is not responding"}.Partial()
+	warn := integration.Result{Check: "health:x", Status: integration.StatusWarning, Summary: "indexer failing"}
+
+	app := &listApp{}
+	n := &fakeNotifier{}
+	m := New([]integration.Integration{app}, []notify.Notifier{n}, nil, 0, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	run := func(want []string, results ...integration.Result) {
+		t.Helper()
+		n.got = nil
+		app.results = results
+		m.RunOnce(context.Background())
+		var got []string
+		for _, msg := range n.got {
+			got = append(got, msg.Title)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("messages = %q, want %q", got, want)
+		}
+	}
+
+	run([]string{"app: indexer failing"}, up, warn)
+	// Unreachable: the warning is missing but not known to be fixed.
+	run([]string{"app is not responding"}, down)
+	run([]string{"Recovered: app is responding"}, up, warn)
+	// Gone from a complete run: recovered, once.
+	run([]string{"Recovered: app: indexer failing"}, up)
+	run(nil, up)
+	if ev := m.Events("", 1)[0]; ev.Check != "health:x" || ev.To != integration.StatusOK {
+		t.Errorf("latest event = %+v", ev)
+	}
+	// Coming back alerts again.
+	run([]string{"app: indexer failing"}, up, warn)
+}
+
+func TestClearedUnknownIsSilent(t *testing.T) {
+	app := &listApp{results: []integration.Result{{Check: "resources", Status: integration.StatusUnknown, Summary: "could not list"}}}
+	n := &fakeNotifier{}
+	m := New([]integration.Integration{app}, []notify.Notifier{n}, nil, 0, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	m.RunOnce(context.Background())
+	app.results = nil
+	m.RunOnce(context.Background())
+	if len(n.got) != 0 {
+		t.Errorf("messages = %+v", n.got)
 	}
 }

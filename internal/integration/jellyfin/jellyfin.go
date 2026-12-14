@@ -84,7 +84,7 @@ func (j *Jellyfin) Check(ctx context.Context) []integration.Result {
 	var pub publicInfo
 	if err := j.api.Get(ctx, "/System/Info/Public", &pub); err != nil {
 		return []integration.Result{res("reachable", integration.StatusCritical,
-			fmt.Sprintf("%s is not responding", j.opts.Name), err.Error())}
+			fmt.Sprintf("%s is not responding", j.opts.Name), err.Error()).Partial()}
 	}
 	out := []integration.Result{res("reachable", integration.StatusOK,
 		fmt.Sprintf("%s is responding (Jellyfin %s)", j.opts.Name, pub.Version), "")}
@@ -94,7 +94,7 @@ func (j *Jellyfin) Check(ctx context.Context) []integration.Result {
 
 	var info systemInfo
 	if err := j.api.Get(ctx, "/System/Info", &info); err != nil {
-		return append(out, res("api", integration.StatusCritical, "Jellyfin API call failed", err.Error()))
+		return append(out, res("api", integration.StatusCritical, "Jellyfin API call failed", err.Error()).Partial())
 	}
 	switch {
 	case info.HasPendingRestart:
@@ -107,14 +107,14 @@ func (j *Jellyfin) Check(ctx context.Context) []integration.Result {
 
 	var tasks []task
 	if err := j.api.Get(ctx, "/ScheduledTasks?isHidden=false", &tasks); err != nil {
-		out = append(out, res("tasks", integration.StatusUnknown, "could not read scheduled tasks", err.Error()))
+		out = append(out, res("tasks", integration.StatusUnknown, "could not read scheduled tasks", err.Error()).Partial())
 	} else {
 		out = append(out, j.taskResults(tasks, res)...)
 	}
 
 	var sessions []session
 	if err := j.api.Get(ctx, "/Sessions?activeWithinSeconds=960", &sessions); err != nil {
-		out = append(out, res("streams", integration.StatusUnknown, "could not read sessions", err.Error()))
+		out = append(out, res("streams", integration.StatusUnknown, "could not read sessions", err.Error()).Partial())
 	} else {
 		out = append(out, streamsResult(sessions, res))
 	}

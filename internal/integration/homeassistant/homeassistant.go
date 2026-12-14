@@ -74,7 +74,7 @@ func (h *HomeAssistant) Check(ctx context.Context) []integration.Result {
 	var cfg haConfig
 	if err := h.api.Get(ctx, "/api/config", &cfg); err != nil {
 		return []integration.Result{res("reachable", integration.StatusCritical,
-			fmt.Sprintf("%s is not responding", h.opts.Name), err.Error())}
+			fmt.Sprintf("%s is not responding", h.opts.Name), err.Error()).Partial()}
 	}
 	out := []integration.Result{res("reachable", integration.StatusOK,
 		fmt.Sprintf("%s is responding (Home Assistant %s)", h.opts.Name, cfg.Version), "")}
@@ -94,7 +94,7 @@ func (h *HomeAssistant) Check(ctx context.Context) []integration.Result {
 
 	var states []entity
 	if err := h.api.Get(ctx, "/api/states", &states); err != nil {
-		return append(out, res("entities", integration.StatusUnknown, "could not read entity states", err.Error()))
+		return append(out, res("entities", integration.StatusUnknown, "could not read entity states", err.Error()).Partial())
 	}
 	return append(out, h.entityResults(states, res)...)
 }

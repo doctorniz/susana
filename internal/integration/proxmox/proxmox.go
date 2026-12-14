@@ -106,7 +106,7 @@ func (p *Proxmox) Check(ctx context.Context) []integration.Result {
 
 	var nodes []node
 	if err := p.get(ctx, "/nodes", &nodes); err != nil {
-		r := res("reachable", integration.StatusCritical, fmt.Sprintf("%s API is not responding", p.opts.Name))
+		r := res("reachable", integration.StatusCritical, fmt.Sprintf("%s API is not responding", p.opts.Name)).Partial()
 		r.Detail = err.Error()
 		return []integration.Result{r}
 	}
@@ -141,7 +141,7 @@ func (p *Proxmox) Check(ctx context.Context) []integration.Result {
 
 	var resources []resource
 	if err := p.get(ctx, "/cluster/resources", &resources); err != nil {
-		r := res("resources", integration.StatusUnknown, "could not list guests and storage")
+		r := res("resources", integration.StatusUnknown, "could not list guests and storage").Partial()
 		r.Detail = err.Error()
 		return append(out, r)
 	}

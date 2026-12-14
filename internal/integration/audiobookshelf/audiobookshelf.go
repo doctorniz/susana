@@ -79,7 +79,7 @@ func (a *Audiobookshelf) Check(ctx context.Context) []integration.Result {
 	var s status
 	if err := a.api.Get(ctx, "/status", &s); err != nil {
 		return []integration.Result{res("reachable", integration.StatusCritical,
-			fmt.Sprintf("%s is not responding", a.opts.Name), err.Error())}
+			fmt.Sprintf("%s is not responding", a.opts.Name), err.Error()).Partial()}
 	}
 	summary := fmt.Sprintf("%s is responding", a.opts.Name)
 	if s.ServerVersion != "" {
@@ -87,7 +87,7 @@ func (a *Audiobookshelf) Check(ctx context.Context) []integration.Result {
 	}
 	out := []integration.Result{res("reachable", integration.StatusOK, summary, "")}
 	if s.IsInit != nil && !*s.IsInit {
-		return append(out, res("setup", integration.StatusWarning, "Audiobookshelf has not been set up yet", "create the root user in the web UI"))
+		return append(out, res("setup", integration.StatusWarning, "Audiobookshelf has not been set up yet", "create the root user in the web UI").Partial())
 	}
 	if a.opts.APIKey == "" {
 		return out
@@ -97,7 +97,7 @@ func (a *Audiobookshelf) Check(ctx context.Context) []integration.Result {
 		Libraries []library `json:"libraries"`
 	}
 	if err := a.api.Get(ctx, "/api/libraries", &libs); err != nil {
-		return append(out, res("api", integration.StatusCritical, "Audiobookshelf API call failed", err.Error()))
+		return append(out, res("api", integration.StatusCritical, "Audiobookshelf API call failed", err.Error()).Partial())
 	}
 	switch n := len(libs.Libraries); n {
 	case 0:

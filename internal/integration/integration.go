@@ -44,6 +44,15 @@ type Result struct {
 	Summary   string    `json:"summary"`
 	Detail    string    `json:"detail,omitempty"`
 	CheckedAt time.Time `json:"checked_at"`
+	// Incomplete marks a failure that stopped other checks from running, so
+	// checks missing from this run must not be treated as cleared.
+	Incomplete bool `json:"-"`
+}
+
+// Partial returns r marked as Incomplete.
+func (r Result) Partial() Result {
+	r.Incomplete = true
+	return r
 }
 
 // Integration is one configured app instance, such as "sonarr-main".
